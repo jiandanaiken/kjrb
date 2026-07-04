@@ -89,8 +89,8 @@ class TranslationHelper:
                 response = requests.get(url, params=params, timeout=5)
                 if response.status_code == 200:
                     result = response.json()
-                    if result['responseStatus'] == 200:
-                        return result['responseData']['translatedText']
+                    if result.get('responseStatus') == 200:
+                        return result.get('responseData', {}).get('translatedText', text)
             except:
                 pass
             
@@ -493,3 +493,220 @@ class NewsAggregator:
                 }}
                 .title {{ 
                     font-size: 18px;
+                    font-weight: 600;
+                    margin: 12px 0;
+                    color: #2c3e50;
+                    line-height: 1.4;
+                }}
+                .title a {{ 
+                    color: #667eea;
+                    text-decoration: none;
+                    word-break: break-word;
+                }}
+                .title a:hover {{ text-decoration: underline; }}
+                .original-title {{
+                    font-size: 13px;
+                    color: #999;
+                    margin-top: 6px;
+                    padding-top: 6px;
+                    border-top: 1px solid #eee;
+                    font-style: italic;
+                }}
+                .summary {{ 
+                    color: #555;
+                    margin: 12px 0;
+                    line-height: 1.6;
+                    font-size: 14px;
+                }}
+                .meta {{ 
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    margin-top: 12px;
+                    padding-top: 12px;
+                    border-top: 1px solid #eee;
+                    font-size: 12px;
+                    color: #7f8c8d;
+                }}
+                .source-name {{ font-weight: 600; }}
+                .read-more {{ 
+                    display: inline-block;
+                    color: #667eea;
+                    text-decoration: none;
+                    font-weight: 500;
+                }}
+                .read-more:hover {{ text-decoration: underline; }}
+                .index {{ 
+                    display: inline-block;
+                    background: #667eea;
+                    color: white;
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 50%;
+                    text-align: center;
+                    line-height: 32px;
+                    font-weight: bold;
+                    margin-right: 12px;
+                }}
+                .footer {{ 
+                    margin-top: 40px;
+                    padding: 20px;
+                    border-top: 2px solid #ddd;
+                    text-align: center;
+                    font-size: 12px;
+                    color: #7f8c8d;
+                    background: white;
+                    border-radius: 4px;
+                }}
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <div class="header">
+                    <h1>🌍 科技新闻日报</h1>
+                    <p>{today} | 精选全球中英文科技资讯（自动翻译）</p>
+                </div>
+        """
+        
+        for idx, article in enumerate(self.articles, 1):
+            category = article.get('category', '未分类')
+            translated_title = article.get('translated_title', 'No Title')
+            original_title = article.get('title', '')
+            url = article.get('url', '#')
+            source_name = article.get('source', {}).get('name', 'Unknown Source')
+            translated_desc = article.get('translated_description', '')
+            importance = article.get('importance', 50)
+            original_lang = article.get('original_lang', 'unknown')
+            
+            # 清理描述
+            if not translated_desc:
+                translated_desc = '暂无摘要'
+            elif len(translated_desc) > 250:
+                translated_desc = translated_desc[:250] + '...'
+            
+            # 如果是英文翻译的，显示原标题
+            original_title_html = ''
+            if original_lang == 'en' and original_title != translated_title:
+                original_title_html = f'<div class="original-title">📌 原文标题: {original_title}</div>'
+            
+            html += f"""
+                <div class="news-item">
+                    <div class="news-header">
+                        <div>
+                            <span class="index">{idx}</span>
+                            <span class="category">{category}</span>
+                        </div>
+                        <div class="importance">重要度: {importance}/100</div>
+                    </div>
+                    <div class="title">
+                        <a href="{url}" target="_blank" style="word-break: break-word;">{translated_title}</a>
+                    </div>
+                    {original_title_html}
+                    <div class="summary">{translated_desc}</div>
+                    <div class="meta">
+                        <div>来源: <span class="source-name">{source_name}</span></div>
+                        <a href="{url}" target="_blank" class="read-more">查看原文 →</a>
+                    </div>
+                </div>
+            """
+        
+        html += """
+                <div class="footer">
+                    <p>✨ 此日报由 kjrb 科技新闻聚合系统自动生成</p>
+                    <p style="margin-top: 8px; opacity: 0.7;">每日 9:00 自动发送 | 聚合全球权威媒体、学术机构及中文科技媒体新闻 | 英文新闻自动翻译成中文</p>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        
+        return html
+    
+    def save_report(self, html_content: str) -> str:
+        """保存报告到文件"""
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        report_dir = 'reports'
+        os.makedirs(report_dir, exist_ok=True)
+        
+        report_path = os.path.join(report_dir, f'report_{timestamp}.html')
+        
+        with open(report_path, 'w', encoding='utf-8') as f:
+            f.write(html_content)
+        
+        return report_path
+    
+    def send_email(self, html_content: str, recipient_email: str) -> bool:
+        """发送邮件"""
+        try:
+            sender_email = os.getenv('SENDER_EMAIL', '')
+            smtp_password = os.getenv('SMTP_PASSWORD', '')
+            
+            if not sender_email or not smtp_password:
+                print("⚠️ 邮件环境变量未配置，跳过发送")
+                print(f"   需要设置: SENDER_EMAIL, SMTP_PASSWORD")
+                return False
+            
+            import smtplib
+            from email.mime.text import MIMEText
+            from email.mime.multipart import MIMEMultipart
+            
+            # 创建邮件
+            message = MIMEMultipart('alternative')
+            today = datetime.now().strftime('%Y年%m月%d日')
+            message['Subject'] = f'📰 科技新闻日报 - {today}'
+            message['From'] = sender_email
+            message['To'] = recipient_email
+            
+            # 纯文本版本
+            text_version = "请使用支持 HTML 的邮件客户端查看此邮件"
+            part1 = MIMEText(text_version, 'plain', 'utf-8')
+            part2 = MIMEText(html_content, 'html', 'utf-8')
+            
+            message.attach(part1)
+            message.attach(part2)
+            
+            # 发送邮件
+            with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
+                server.login(sender_email, smtp_password)
+                server.send_message(message)
+            
+            print(f"✅ 邮件已成功发送到: {recipient_email}")
+            return True
+            
+        except smtplib.SMTPAuthenticationError:
+            print("❌ SMTP 认证失败 - 检查邮箱和应用专用密码")
+            return False
+        except Exception as e:
+            print(f"❌ 发送邮件失败: {e}")
+            return False
+    
+    def run(self):
+        """运行聚合和发送流程"""
+        print("\n")
+        
+        # 获取和聚合新闻
+        articles = self.fetch_and_aggregate()
+        
+        if not articles:
+            print("❌ 未获取到任何新闻，请检查网络连接或信息源")
+            return
+        
+        # 生成报告
+        html_report = self.generate_html_report()
+        
+        # 保存报告
+        report_path = self.save_report(html_report)
+        print(f"\n✅ 报告已保存: {report_path}")
+        
+        # 发送邮件
+        target_email = os.getenv('TARGET_EMAIL', '70110@163.com')
+        self.send_email(html_report, target_email)
+        
+        print("\n" + "="*60)
+        print("✅ 完成！")
+        print("="*60)
+
+
+if __name__ == '__main__':
+    aggregator = NewsAggregator()
+    aggregator.run()
