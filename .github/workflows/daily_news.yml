@@ -10,8 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     
     steps:
+      - name: 🕒 打印触发时间 (UTC & 本地)
+        run: |
+          echo "Triggered at (UTC): $(date -u)"
+          echo "Runner local time: $(date)"
+
       - name: 📥 检出代码
         uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
       
       - name: 🐍 设置 Python 环境
         uses: actions/setup-python@v4
@@ -30,12 +37,13 @@ jobs:
           TARGET_EMAIL: ${{ secrets.TARGET_EMAIL }}
         run: python news_aggregator.py
       
-      - name: 💾 提交报告到仓库
+      - name: 💾 强制提交报告到仓库
         if: always()
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "🤖 GitHub Action"
-          git add reports/ 2>/dev/null || true
+          # 强制添加（即使 reports 在 .gitignore 中）
+          git add -f reports/ || true
           git commit -m "📰 $(date +'%Y-%m-%d %H:%M:%S') 的科技新闻日报" || echo "没有新文件要提交"
           git push || echo "推送失败或没有变化"
         continue-on-error: true
