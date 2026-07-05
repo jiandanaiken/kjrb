@@ -1,5 +1,7 @@
 name: 📰 每日科技新闻日报
 
+# 轻微注释改动以触发 GitHub 重新注册 schedule（do not remove）
+# last-touched-for-schedule-refresh: 2026-07-05
 on:
   schedule:
     - cron: '0 1 * * *'
