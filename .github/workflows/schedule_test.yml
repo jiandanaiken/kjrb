@@ -1,0 +1,28 @@
+name: Schedule Test - Trigger Time Check
+
+on:
+  schedule:
+    - cron: '0 1 * * *'  # UTC 01:00 -> BJT 09:00
+  workflow_dispatch:
+
+jobs:
+  check-time:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Print trigger time
+        run: |
+          echo "Triggered at (UTC): $(date -u)"
+          echo "Runner local time: $(date)"
+      - name: Create marker file
+        run: |
+          mkdir -p reports/test
+          echo "$(date -u) - triggered" > reports/test/marker.txt
+      - name: Commit marker (optional)
+        if: always()
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add -f reports/test/marker.txt || true
+          git commit -m "Schedule-test $(date -u)" || echo "no changes"
+          git push || echo "push failed"
+        continue-on-error: true
