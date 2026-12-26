@@ -1,0 +1,52 @@
+name: Central Email Relay
+
+on:
+  repository_dispatch:
+    types:
+      - send-email
+
+permissions:
+  contents: read
+
+jobs:
+  send-email:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Send email
+        env:
+          SENDER_EMAIL: ${{ secrets.SENDER_EMAIL }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          TARGET_EMAIL: ${{ secrets.TARGET_EMAIL }}
+        run: |
+          python <<'PY'
+          from email.message import EmailMessage
+          import json
+          import os
+          import smtplib
+
+          with open(os.environ["GITHUB_EVENT_PATH"], "r", encoding="utf-8") as handle:
+              event = json.load(handle)
+
+          payload = event.get("client_payload") or {}
+          sender = os.environ["SENDER_EMAIL"].strip()
+          password = os.environ["SMTP_PASSWORD"].strip()
+          recipient = str(payload.get("recipient") or os.environ["TARGET_EMAIL"]).strip()
+          subject = str(payload.get("subject") or "GitHub Actions notification").strip()
+          body = str(payload.get("body") or "").strip()
+
+          if not sender or not password or not recipient:
+              raise RuntimeError("Missing SENDER_EMAIL, SMTP_PASSWORD, or TARGET_EMAIL secret")
+
+          message = EmailMessage()
+          message["Subject"] = subject
+          message["From"] = sender
+          message["To"] = recipient
+          message.set_content(body)
+
+          with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=45) as server:
+              server.login(sender, password)
+              server.send_message(message)
+
+          print(f"Sent central relay email to {recipient}")
+          PY
