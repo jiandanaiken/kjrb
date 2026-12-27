@@ -21,6 +21,8 @@ jobs:
         run: |
           python <<'PY'
           from email.message import EmailMessage
+          import base64
+          import gzip
           import json
           import os
           import smtplib
@@ -33,7 +35,14 @@ jobs:
           password = os.environ["SMTP_PASSWORD"].strip()
           recipient = str(payload.get("recipient") or os.environ["TARGET_EMAIL"]).strip()
           subject = str(payload.get("subject") or "GitHub Actions notification").strip()
-          body = str(payload.get("body") or "").strip()
+          compressed_body = payload.get("body_gzip_b64")
+          if compressed_body:
+              body_bytes = gzip.decompress(base64.b64decode(compressed_body, validate=True))
+              if len(body_bytes) > 1_000_000:
+                  raise RuntimeError("Email body exceeds the relay size limit")
+              body = body_bytes.decode("utf-8").strip()
+          else:
+              body = str(payload.get("body") or "").strip()
 
           if not sender or not password or not recipient:
               raise RuntimeError("Missing SENDER_EMAIL, SMTP_PASSWORD, or TARGET_EMAIL secret")
